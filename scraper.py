@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 from bs4 import BeautifulSoup
-from config import DEFAULT_TIMEOUT, USER_AGENT, SITE_MAP
+from config import DEFAULT_TIMEOUT, USER_AGENT
 from logger import setup_logger
 import re
 from typing import Dict, List, Optional
@@ -16,22 +16,11 @@ class ScraperError(Exception):
 
 class TrendScraper:
     """
-    A class to scrape fashion trend articles from websites.
+    A class to scrape fashion trend articles from a given list of URLs.
     """
 
-    def __init__(self, sites: Optional[List[str]] = None):
-        """
-        Initializes the scraper with a list of site keys.
-        Args:
-            sites: A list of keys from SITE_MAP to scrape (e.g., ['vogue', 'whowhatwear']).
-                   Defaults to all sites in SITE_MAP.
-        """
-        self.site_keys = sites or list(SITE_MAP.keys())
-
     def _fetch_site_text(self, url: str, timeout: int = DEFAULT_TIMEOUT) -> str:
-        """
-        Fetches and extracts visible text content from a single URL using Playwright.
-        """
+        """Fetches and extracts visible text content from a single URL."""
         logger.debug(f"Fetching URL: {url}")
         try:
             with sync_playwright() as p:
@@ -55,21 +44,20 @@ class TrendScraper:
         logger.debug(f"Extracted {len(text)} characters from {url}")
         return text
 
-    def fetch_trends(self) -> Dict[str, str]:
+    def scrape_urls(self, urls: List[str]) -> Dict[str, str]:
         """
-        Fetches trend articles from the configured list of sites.
-        Returns:
-            A dictionary mapping site keys to their extracted text content.
+        Scrapes a list of URLs and returns a dictionary of their content.
+        The URL itself is used as the key.
         """
+        if not urls:
+            logger.warning("No URLs provided to scrape.")
+            return {}
+
         results = {}
-        logger.info(f"Starting to scrape sites: {self.site_keys}")
-        for key in self.site_keys:
-            url = SITE_MAP.get(key)
-            if not url:
-                logger.warning(f"Site key '{key}' not found in SITE_MAP. Skipping.")
-                continue
+        logger.info(f"Starting to scrape {len(urls)} discovered sites...")
+        for url in urls:
             try:
-                results[key] = self._fetch_site_text(url)
+                results[url] = self._fetch_site_text(url)
             except ScraperError as e:
-                logger.error(f"Could not scrape {key}: {e}")
+                logger.error(f"Could not scrape {url}: {e}")
         return results

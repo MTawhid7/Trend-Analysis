@@ -2,7 +2,6 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
-# Explicitly load environment variables from a .env file
 load_dotenv()
 
 # --- Base Directories ---
@@ -11,12 +10,11 @@ OUTPUT_DIR = BASE_DIR / "outputs"
 IMAGE_SAVE_DIR = OUTPUT_DIR / "images"
 LOGS_DIR = BASE_DIR / "logs"
 
-# Ensure all necessary directories exist
 for p in (OUTPUT_DIR, IMAGE_SAVE_DIR, LOGS_DIR):
     p.mkdir(parents=True, exist_ok=True)
 
 # --- Playwright / Scraping Config ---
-DEFAULT_TIMEOUT = 60_000  # milliseconds
+DEFAULT_TIMEOUT = 60_000
 USER_AGENT = os.getenv(
     "USER_AGENT",
     "Mozilla/5.0 (Macintosh; ARM Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -24,17 +22,20 @@ USER_AGENT = os.getenv(
 
 # --- AI Service API Configuration ---
 MODELSLAB_API_KEY = os.getenv("MODELSLAB_API_KEY")
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")  # Optional key for AI extraction
+GOOGLE_SEARCH_API_KEY = os.getenv("GOOGLE_SEARCH_API_KEY")
+SEARCH_ENGINE_ID = os.getenv("SEARCH_ENGINE_ID")
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")  # Optional key for Gemini AI extraction
 
 # --- Configuration Validation ---
-# The ModelsLab key is required for the core function of the program.
+# These keys are required for the core pipeline (discovery and image generation).
 if not MODELSLAB_API_KEY:
-    raise ValueError(
-        "CONFIGURATION ERROR: The 'MODELSLAB_API_KEY' environment variable is not set.\n"
-        "Please create a .env file and add your key from modelslab.com."
-    )
+    raise ValueError("CONFIGURATION ERROR: 'MODELSLAB_API_KEY' is not set.")
+if not GOOGLE_SEARCH_API_KEY:
+    raise ValueError("CONFIGURATION ERROR: 'GOOGLE_SEARCH_API_KEY' is not set.")
+if not SEARCH_ENGINE_ID:
+    raise ValueError("CONFIGURATION ERROR: 'SEARCH_ENGINE_ID' is not set.")
 
-# The Google API key is optional. Warn the user if it's missing but don't stop.
+# The Gemini API key is optional. Warn the user if it's missing but don't stop.
 if not GOOGLE_API_KEY:
     print(
         "INFO: 'GOOGLE_API_KEY' not found. AI-powered extraction with Gemini will be skipped."
@@ -43,7 +44,7 @@ if not GOOGLE_API_KEY:
 # --- Logging Configuration ---
 LOG_FILE = LOGS_DIR / "app.log"
 
-# --- Site Map for Scraping ---
+# --- Site Map for Scraping (No longer used by main.py, but can be kept for reference) ---
 SITE_MAP = {
     "vogue": "https://www.vogue.com/fashion/trends",
     "harpersbazaar": "https://www.harpersbazaar.com/fashion/trends/",
