@@ -1,0 +1,22 @@
+# Python virtual environment
+venv/
+
+# Environment variables file (contains API keys!)
+.env
+
+# Log files
+logs/
+
+# Generated output files (images, etc.)
+outputs/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# macOS system files
+.DS_Store
+
+# VS Code temporary files
+tempCodeRunnerFile.py
+.vscode/
