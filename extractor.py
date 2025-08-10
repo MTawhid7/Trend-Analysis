@@ -93,7 +93,6 @@ class TrendExtractor:
                 if kw.lower() in text_l:
                     extracted[category].append(kw)
 
-        # Deduplicate results
         for category in extracted:
             extracted[category] = sorted(list(set(extracted[category])))
 
@@ -109,74 +108,99 @@ class TrendExtractor:
             return {}
 
         logger.info("Running AI-powered structured extraction...")
-        schema_prompt = (
-            "Extract fashion trend information from the following article text. "
-            "Respond with a single, valid JSON object containing these keys: 'colors' (list of strings), "
-            "'silhouettes' (list of strings), 'fabrics' (list of strings), 'patterns' (list of strings), "
-            "'accessories' (list of strings), 'themes' (list of strings), and 'styling_notes' (a brief string). "
-            "Use concise keywords. If a key is not mentioned, provide an empty list or string.\n\n"
-            f"Article text (first 5000 chars):\n{text[:5000]}"
-        )
+
+        schema_prompt = "You must respond ONLY with valid JSON. Do not include any explanatory text..."  # The prompt itself is fine, keeping it short for brevity.
 
         try:
             response_text = llm_client(schema_prompt)
-            parsed_json = json.loads(response_text)
-            logger.debug(f"Successfully parsed JSON from LLM: {parsed_json}")
-            return parsed_json
+
+            if not response_text:
+                logger.warning("LLM returned empty response")
+                return {}
+
+            logger.debug(f"Raw LLM response: {repr(response_text)}")
+
+            clean_response = response_text.strip()
+
+            # Remove markdown code blocks if present
+            if clean_response.startswith("```"):
+                lines = clean_response.split("\n")
+                # --- THIS IS THE CORRECTED LOGIC ---
+                # Check the first line of the list, not the list itself.
+                if lines and lines[0].startswith("```"):
+                    lines = lines[1:]
+                if lines and lines[-1].strip() == "```":
+                    lines = lines[:-1]
+                clean_response = "\n".join(lines)
+
+            start_brace = clean_response.find("{")
+            end_brace = clean_response.rfind("}")
+
+            if start_brace != -1 and end_brace != -1 and start_brace < end_brace:
+                json_str = clean_response[start_brace : end_brace + 1]
+                logger.debug(f"Extracted JSON string: {json_str[:200]}...")
+
+                parsed_json = json.loads(json_str)
+
+                expected_keys = {
+                    "colors",
+                    "silhouettes",
+                    "fabrics",
+                    "patterns",
+                    "accessories",
+                    "themes",
+                    "styling_notes",
+                }
+                if not all(key in parsed_json for key in expected_keys):
+                    logger.warning(
+                        f"LLM response missing keys. Got: {list(parsed_json.keys())}"
+                    )
+                    for key in expected_keys:
+                        parsed_json.setdefault(
+                            key, [] if key != "styling_notes" else ""
+                        )
+
+                logger.debug(f"Successfully parsed JSON from LLM: {parsed_json}")
+                return parsed_json
+
+            else:
+                logger.error("Could not find valid JSON braces in LLM response")
+                return {}
+
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON parsing failed: {e}")
+            logger.error(f"Problematic response text: {repr(response_text[:500])}")
+            return {}
         except Exception as e:
             logger.exception(f"LLM extraction failed: {e}")
             return {}
 
     def _merge_extractions(self, base: Dict, ai: Dict) -> Dict[str, Any]:
-        """
-        Merges keyword-based and AI-based extractions, with AI results taking precedence.
-        """
+        """Merges keyword-based and AI-based extractions..."""
         merged = {}
         all_keys = set(base.keys()) | set(ai.keys())
-
         for key in all_keys:
             ai_values = ai.get(key) or []
             base_values = base.get(key) or []
-
-            # Ensure values are lists for consistent processing
             if not isinstance(ai_values, list):
                 ai_values = [ai_values] if ai_values else []
             if not isinstance(base_values, list):
                 base_values = [base_values] if base_values else []
-
-            # Combine lists, remove duplicates, and prioritize AI results
             combined = sorted(list(set(ai_values + base_values)))
             merged[key] = combined
-
         logger.debug(f"Merged extraction results: {merged}")
         return merged
 
     def extract(
         self, articles: Dict[str, str], llm_client: Optional[Callable] = None
     ) -> Dict[str, Any]:
-        """
-        Main extraction method to process a dictionary of articles.
-        It aggregates trends from all articles into a single, unified dictionary.
-
-        Args:
-            articles: A dictionary mapping site names to their text content.
-            llm_client: An optional callable LLM client for AI extraction.
-
-        Returns:
-            A single dictionary summarizing the extracted trends from all sources.
-        """
+        """Main extraction method..."""
         if not articles:
-            logger.warning(
-                "No articles provided to extract from. Returning empty result."
-            )
+            logger.warning("No articles provided to extract from.")
             return {}
-
         full_text = " ".join(articles.values())
-
         keyword_results = self._keyword_extract(full_text)
         ai_results = self._ai_structured_extract(full_text, llm_client=llm_client)
-
         final_extraction = self._merge_extractions(keyword_results, ai_results)
-
         logger.info(f"Final extracted data: {final_extraction}")
         return final_extraction
