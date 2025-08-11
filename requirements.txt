@@ -1,0 +1,11 @@
+# Google Generative AI SDK
+google-genai
+
+# Data validation
+pydantic
+
+# Environment variable loading
+python-dotenv
+
+# Testing framework
+pytest

@@ -1,0 +1,9 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fashion_trends_app"
+version = "0.1.0"
+# The 'packages' line has been removed.
+# setuptools will automatically find your 'fashion_trends' package.

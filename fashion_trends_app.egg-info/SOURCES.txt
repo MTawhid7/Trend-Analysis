@@ -1,0 +1,14 @@
+README.md
+pyproject.toml
+fashion_trends/__init__.py
+fashion_trends/api_client.py
+fashion_trends/config.py
+fashion_trends/extractor.py
+fashion_trends/logger.py
+fashion_trends/models.py
+fashion_trends/prompt_template.py
+fashion_trends/service.py
+fashion_trends_app.egg-info/PKG-INFO
+fashion_trends_app.egg-info/SOURCES.txt
+fashion_trends_app.egg-info/dependency_links.txt
+fashion_trends_app.egg-info/top_level.txt

@@ -1,0 +1,23 @@
+# --- Environment ---
+# Ignore the virtual environment folder.
+venv/
+
+# --- Secrets ---
+# Ignore the .env file containing the API key. CRITICAL!
+.env
+
+# --- Generated Files ---
+# Ignore log files.
+*.log
+
+# Ignore the generated JSON output file.
+*.json
+
+# --- Python Cache ---
+# Ignore the automatically generated Python cache folder.
+__pycache__/
+*.pyc
+
+# --- OS-specific ---
+# Ignore macOS-specific files.
+.DS_Store
