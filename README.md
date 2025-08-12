@@ -1,51 +1,78 @@
 ---
 
-# Fashion Trends Generator using Gemini API
+# AI Fashion Trend and Image Curation Pipeline
 
-This project is a Python backend application that leverages the Google Gemini API to generate structured fashion trend reports. It takes a season and a year as input and produces a detailed, validated JSON object describing the latest fashion trends, including colors, fabrics, key pieces, and cultural drivers.
+This project is a sophisticated, multi-stage Python application that leverages Generative AI to produce detailed fashion trend reports and automatically curate a selection of high-quality, relevant images.
+
+It goes beyond simple text generation by creating an intelligent pipeline:
+1.  **Generates** a structured trend report based on high-level creative direction (audience, region, theme).
+2.  **Searches** the web using AI-generated queries to find real, existing articles for inspiration.
+3.  **Scrapes** these live websites using browser automation to gather potential images.
+4.  **Curates** the scraped images using a second AI call, acting as a "Chief Art Director" to select only the most relevant, high-quality visuals.
 
 ## Key Features
 
--   **Dynamic Trend Generation:** Generates unique fashion reports for any given season and year.
--   **Structured JSON Output:** Utilizes Gemini's JSON mode to ensure a reliable and machine-readable output.
--   **Data Validation:** Employs Pydantic for robust schema validation to guarantee the integrity of the generated data.
--   **Secure Configuration:** Manages the API key safely using a `.env` file.
--   **Robust Logging:** Includes comprehensive logging for easy debugging and monitoring of the application's lifecycle.
--   **Modular & Testable Design:** Built with a clean, decoupled architecture (service, client, extractor) that is easy to maintain and test.
+-   **Dynamic Creative Control:** Steer the trend generation by defining a target `audience`, `region`, `core_theme`, and `image_style_guide`.
+-   **Intelligent Image Curation:** A multi-stage process finds and validates sources, scrapes images, and uses an AI "Art Director" to select the best visuals, filtering out ads and e-commerce shots.
+-   **Robust Web Scraping:** Uses **Playwright** to automate a real browser, enabling it to scrape modern, JavaScript-heavy websites that would block simpler tools.
+-   **AI-Generated Search Queries:** Solves the problem of AI "hallucination" by having the model generate search queries instead of fragile, non-existent URLs.
+-   **Official Google Search Integration:** Uses the official Google Custom Search API to find real, relevant webpages, ensuring all scraped sources actually exist.
+-   **Structured & Validated Data:** All text output is in a clean JSON format, validated by Pydantic models.
+-   **Resilient & Modular:** Built with a decoupled architecture and robust error handling to manage timeouts and empty results without crashing.
+
+## How It Works: The Data Pipeline
+
+The application runs in two main phases, orchestrated by `scripts/fetch_trends.py`:
+
+**Phase 1: Trend Report Generation**
+1.  Takes creative inputs (audience, region, theme) from the user.
+2.  Calls the Gemini API with a detailed prompt.
+3.  The AI generates a comprehensive JSON object containing themes, colors, key pieces, and a list of *suggested Google search queries*.
+4.  The JSON is validated with Pydantic and saved to `fashion_trends.json`.
+
+**Phase 2: Image Curation**
+1.  For each `search_query` from the report:
+2.  The Google Custom Search API is called to find the top real webpage for that query.
+3.  **Playwright** launches a browser, navigates to the validated URL, and scrapes the fully-rendered HTML to find all potential `<img>` tags.
+4.  The list of scraped image URLs is sent to the Gemini API again with a highly specific "Art Director" prompt.
+5.  The AI analyzes the list and returns a curated selection of the best 2-3 images that match the trend and style guide.
+6.  The final, curated image URLs are saved to `trend_images.json`.
 
 ## Technology Stack
 
 -   Python 3.9+
--   Google GenAI for Python (`google-genai`)
--   Pydantic (for data validation)
--   Python Dotenv (`python-dotenv`)
+-   **Generative AI:** `google-genai` (Gemini 2.5 Flash)
+-   **Web Scraping:** `playwright` (for browser automation) & `beautifulsoup4` (for HTML parsing)
+-   **Web Search:** `google-api-python-client` (for official Google Custom Search API)
+-   **Data Validation:** `pydantic`
+-   **Configuration:** `python-dotenv`
 
 ## Project Structure
 
 ```
 fashion_trends_backend/
 │
-├── .env                     # For storing secrets (API key)
-├── .gitignore               # Specifies files for Git to ignore
-├── pyproject.toml           # Project configuration for packaging
-├── requirements.txt         # List of Python dependencies
+├── .env
+├── .gitignore
+├── pyproject.toml
+├── requirements.txt
 │
-├── fashion_trends/          # Main Python package
+├── fashion_trends/
 │   ├── __init__.py
-│   ├── api_client.py        # Handles calls to the Gemini API
-│   ├── config.py            # Loads configuration and constants
-│   ├── extractor.py         # Parses and validates the API response
-│   ├── logger.py            # Sets up logging for the application
-│   ├── models.py            # Pydantic data models for schema definition
-│   └── prompt_template.py   # The prompt template sent to the AI
+│   ├── api_client.py
+│   ├── config.py
+│   ├── extractor.py
+│   ├── image_scout.py   # <-- Handles all Search & Scrape logic
+│   ├── logger.py
+│   ├── models.py
+│   ├── prompt_template.py
+│   └── service.py
 │
 └── scripts/
-    └── fetch_trends.py      # The main runnable script
+    └── fetch_trends.py      # <-- Main script & creative control panel
 ```
 
 ## Setup and Installation
-
-Follow these steps to set up and run the project locally.
 
 **1. Clone the Repository**
 ```bash
@@ -54,81 +81,76 @@ cd fashion_trends_backend
 ```
 
 **2. Create and Activate a Virtual Environment**
-It is highly recommended to use a virtual environment to manage project dependencies.
 ```bash
-# Create the virtual environment
 python -m venv venv
-
-# Activate it (on macOS/Linux)
-source venv/bin/activate
-
-# Or activate it (on Windows)
-.\venv\Scripts\activate
+source venv/bin/activate  # On macOS/Linux
+# .\venv\Scripts\activate  # On Windows
 ```
 
-**3. Create the Environment File**
-Create a file named `.env` in the root of the project directory. This file will hold your API key.
+**3. Set Up Environment Variables**
+Create a `.env` file in the project root. This project now requires **three** API keys.
 ```
-GEMINI_API_KEY="YOUR_ACTUAL_API_KEY_HERE"
-```
-**Important:** Your API key is a secret. The `.gitignore` file is already configured to prevent this file from being committed to Git.
+# .env
 
-**4. Install Dependencies**
-Install all the necessary Python libraries from the `requirements.txt` file. Then, install the project itself in editable mode to make its modules available everywhere.
+# For Gemini API calls
+GEMINI_API_KEY="your-gemini-api-key"
+
+# For Google Custom Search API
+GOOGLE_API_KEY="your-google-cloud-api-key"
+SEARCH_ENGINE_ID="your-search-engine-id"
+```
+
+**4. Install Python Dependencies**
 ```bash
-# Install required libraries
 pip install -r requirements.txt
+```
 
-# Install the project package in editable mode
+**5. Install Playwright Browsers (Crucial Step!)**
+This is a one-time command that downloads the browser binaries Playwright needs to operate.
+```bash
+playwright install
+```
+
+**6. Install the Project Package**
+This makes your `fashion_trends` modules available to the main script.
+```bash
 pip install -e .
 ```
 
 ## How to Run
-
-To generate a new fashion trends report, run the `fetch_trends.py` script from the **project root directory**.
+All creative controls are located at the top of the `scripts/fetch_trends.py` file. First, edit the variables to define the trend you want, then run the script from the project root directory.
 
 ```bash
+# 1. (Optional) Clear the previous log for a clean run
+rm -f fashion_trends_app.log
+
+# 2. Run the main application
 python scripts/fetch_trends.py
 ```
 
-After the script successfully executes, you will find two new files in the root directory:
--   `fashion_trends.json`: A JSON file containing the generated trend report.
--   `fashion_trends_app.log`: A log file containing the full execution history, useful for debugging.
-
-## How to Customize the Output
-
-You can easily tweak the input to get different results from the AI.
-
-#### 1. Change the Season and Year
-This is the simplest method. Edit `scripts/fetch_trends.py` and change the arguments passed to the `get_fashion_trends` function.
+## How to Customize (Your Control Panel)
+Open `scripts/fetch_trends.py` and modify the variables in the "Creative Control Panel" section to generate different results.
 
 ```python
 # In scripts/fetch_trends.py
-# Change these values to get a different report
-trend = get_fashion_trends("Autumn/Winter", 2026)
+
+# ...
+# ======================================================================
+#                     YOUR NEW CREATIVE CONTROL PANEL
+# ======================================================================
+# Set these variables to steer the trend generation.
+target_audience = "High-net-worth fashion investors"
+target_region = "New York City, USA"
+target_core_theme = "Power dressing in modern silhouettes"
+
+# Define the style of image you want for Phase 2.
+target_image_style = "editorial fashion photography"
+# ======================================================================
+# ...
 ```
 
-#### 2. Modify the Prompt Template
-To get more creative or focused results, edit the instructions in `fashion_trends/prompt_template.py`.
+## Output Files
 
--   **Change the AI's persona:**
-    *From:* `You are a fashion trends research assistant.`
-    *To:* `You are a head designer for a cutting-edge streetwear brand.`
-
--   **Add a specific theme or constraint:**
-    *Add this line:* `Focus specifically on trends that blend 90s nostalgia with futuristic elements.`
-
-#### 3. Adjust API Parameters
-For more technical control over the AI's creativity, edit the `config` object in `fashion_trends/api_client.py`.
-
-The most important parameter is `temperature`.
--   **Low temperature (e.g., `0.2`):** More predictable, focused, and deterministic output.
--   **High temperature (e.g., `0.9`):** More creative, random, and surprising output.
-
-```python
-# In fashion_trends/api_client.py
-config=types.GenerateContentConfig(
-    # ... other params
-    temperature=0.8, # Increase for more creativity
-)
-```
+-   **`fashion_trends.json`**: Contains the detailed text report from Phase 1, including the theme, colors, key pieces, and the AI-generated search queries.
+-   **`trend_images.json`**: Contains the final, curated list of direct image URLs from Phase 2, organized by the search query that found them.
+-   **`fashion_trends_app.log`**: A detailed log of the entire pipeline's execution, useful for monitoring and debugging.

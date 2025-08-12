@@ -26,7 +26,7 @@ class FashionTrend(BaseModel):
     details_trims: List[str]
     accessories: List[str]
     cultural_drivers: List[str]
-
-    # --- THIS IS THE FIX ---
-    # The field name now matches what you ask for in the prompt.
     suggested_searches: List[str]
+
+    # --- ADDED THIS NEW FIELD ---
+    influential_models: List[str]  # Names of models associated with the trend

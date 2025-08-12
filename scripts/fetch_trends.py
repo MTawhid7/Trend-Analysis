@@ -8,22 +8,22 @@ if __name__ == "__main__":
 
     try:
         # ======================================================================
-        #                     YOUR NEW CREATIVE CONTROL PANEL
+        #                     YOUR CREATIVE CONTROL PANEL
         # ======================================================================
         # Set these variables to steer the trend generation.
-        # Leave a variable as None to not use it.
+        target_audience = "High-net-worth fashion investors"
+        target_region = "New York City, USA"
+        target_core_theme = "Power dressing in modern silhouettes"
 
-        target_audience = "Gen Z streetwear enthusiasts"
-        target_region = "Tokyo, Japan"
-        target_core_theme = (
-            "90s grunge revival"  # e.g., "solarpunk" or "90s grunge revival"
-        )
+        # Define the style of image you want for Phase 2.
+        # Options: "editorial fashion photography", "street style photos",
+        # "runway looks", "product flatlays", "vintage film photography"
+        target_image_style = "editorial fashion photography"
         # ======================================================================
 
         # --- PHASE 1: Generate the Trend Report ---
         logger.info("--- Phase 1: Generating Fashion Trend Report & Search Queries ---")
 
-        # The new variables are passed to the function call.
         trend_report = get_fashion_trends(
             season="Spring/Summer",
             year=2025,
@@ -53,7 +53,12 @@ if __name__ == "__main__":
 
             all_found_urls = {}
             for query in search_queries:
-                validated_urls = find_images_for_trend(trend_to_visualize, query)
+                # Pass the new style guide variable to the function
+                validated_urls = find_images_for_trend(
+                    trend_keyword=trend_to_visualize,
+                    search_query=query,
+                    image_style_guide=target_image_style,
+                )
                 if validated_urls:
                     all_found_urls[query] = validated_urls
 

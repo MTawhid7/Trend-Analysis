@@ -2,7 +2,7 @@ PROMPT_TEMPLATE = """
 You are a fashion trends research assistant.
 Your task is to provide the latest fashion trends for the given season and year, {context_string}.
 Output MUST be a single, valid JSON object that matches the following schema exactly.
-For 'suggested_searches', provide 3-5 high-quality Google search queries, NOT full URLs.
+Be specific and detailed in your responses.
 
 SCHEMA:
 {{
@@ -10,7 +10,11 @@ SCHEMA:
   "year": "number",
   "theme": "string",
   "colors": [
-    {{"name": "string", "pantone_code": "string or null", "hex_value": "string or null"}}
+    {{
+        "name": "string",
+        "pantone_code": "string - Provide the official Pantone TCX code. If unknown, find the closest match.",
+        "hex_value": "string or null"
+    }}
   ],
   "fabrics": [
     {{"material": "string", "texture": "string or null", "sustainable": "true or false"}}
@@ -25,7 +29,8 @@ SCHEMA:
       "best sheer dresses spring 2025",
       "utility jacket fashion trend",
       "latest runway color trends vogue"
-  ]
+  ],
+  "influential_models": ["string - names of models (past or present) associated with this trend's aesthetic"]
 }}
 
 Season: {season}
