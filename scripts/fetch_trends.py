@@ -7,9 +7,30 @@ if __name__ == "__main__":
     logger.info("Fashion Trends Fetcher started")
 
     try:
+        # ======================================================================
+        #                     YOUR NEW CREATIVE CONTROL PANEL
+        # ======================================================================
+        # Set these variables to steer the trend generation.
+        # Leave a variable as None to not use it.
+
+        target_audience = "Gen Z streetwear enthusiasts"
+        target_region = "Tokyo, Japan"
+        target_core_theme = (
+            "90s grunge revival"  # e.g., "solarpunk" or "90s grunge revival"
+        )
+        # ======================================================================
+
         # --- PHASE 1: Generate the Trend Report ---
         logger.info("--- Phase 1: Generating Fashion Trend Report & Search Queries ---")
-        trend_report = get_fashion_trends("Spring/Summer", 2025)
+
+        # The new variables are passed to the function call.
+        trend_report = get_fashion_trends(
+            season="Spring/Summer",
+            year=2025,
+            audience=target_audience,
+            region=target_region,
+            core_theme=target_core_theme,
+        )
 
         with open("fashion_trends.json", "w") as f:
             f.write(trend_report.model_dump_json(indent=2))
@@ -17,15 +38,8 @@ if __name__ == "__main__":
 
         # --- PHASE 2: Finding Images via AI-Guided Search ---
         logger.info("\n--- Phase 2: Finding Images via AI-Guided Search ---")
-
-        # ==============================================================================
-        #                               THE FIX IS HERE
-        # ==============================================================================
-        # We access the 'suggested_searches' attribute, which matches the model.
         search_queries = trend_report.suggested_searches
-
         if not search_queries:
-            # The log message is also updated for clarity.
             logger.warning(
                 "No suggested searches found in report. Skipping image scouting."
             )
@@ -38,9 +52,7 @@ if __name__ == "__main__":
             logger.info(f"Searching for images of: '{trend_to_visualize}'")
 
             all_found_urls = {}
-            # The loop variable is renamed for clarity (it holds a query, not a URL).
             for query in search_queries:
-                # The function is now called with the query.
                 validated_urls = find_images_for_trend(trend_to_visualize, query)
                 if validated_urls:
                     all_found_urls[query] = validated_urls
@@ -51,7 +63,6 @@ if __name__ == "__main__":
                 logger.info("Found and validated URLs and saved to trend_images.json")
             else:
                 logger.info("Finished scouting, but no URLs were validated.")
-        # ==============================================================================
 
     except Exception as e:
         logger.exception("A critical error occurred in the main process.")

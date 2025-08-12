@@ -1,6 +1,6 @@
 PROMPT_TEMPLATE = """
 You are a fashion trends research assistant.
-Your task is to provide the latest fashion trends for the given season and year.
+Your task is to provide the latest fashion trends for the given season and year, {context_string}.
 Output MUST be a single, valid JSON object that matches the following schema exactly.
 For 'suggested_searches', provide 3-5 high-quality Google search queries, NOT full URLs.
 
