@@ -25,23 +25,24 @@ def _extract_json_from_string(text: str) -> str | None:
     return None
 
 
-def _sync_google_search(query: str, cx: str, key: str):
+def _sync_google_search(query: str, cx: str, key: str, num_results: int):
     service = build("customsearch", "v1", developerKey=key)
-    return service.cse().list(q=query, cx=cx, num=1).execute()
+    return service.cse().list(q=query, cx=cx, num=num_results).execute()
 
 
 async def find_images_for_trend_async(
-    trend_keyword: str, search_query: str, image_style_guide: str
+    trend_keyword: str,
+    search_query: str,
+    image_style_guide: str,
+    num_search_results: int = 3,
+    num_images_to_select: int = 3,
 ) -> tuple[str, list[str]]:
     logger.info(f"STARTING async task for query: '{search_query}'")
 
-    # --- PHASE A: Google Search (Run Synchronously in a Separate Thread) ---
+    # --- PHASE A: Google Search ---
     try:
-        # --- FIX #1 & #2: Check for None before using credentials ---
-        # This 'if' block acts as a type guard. After this point, the static
-        # analyzer knows that GOOGLE_API_KEY and SEARCH_ENGINE_ID must be strings.
         if not GOOGLE_API_KEY or not SEARCH_ENGINE_ID:
-            logger.error("Google API Key or Search Engine ID is not set in .env file.")
+            logger.error("Google API Key or Search Engine ID is not set.")
             return search_query, []
 
         enhanced_query = (
@@ -49,12 +50,18 @@ async def find_images_for_trend_async(
         )
 
         result = await asyncio.to_thread(
-            _sync_google_search, enhanced_query, SEARCH_ENGINE_ID, GOOGLE_API_KEY
+            _sync_google_search,
+            enhanced_query,
+            SEARCH_ENGINE_ID,
+            GOOGLE_API_KEY,
+            num_search_results,
         )
 
         if "items" in result and result["items"]:
-            top_result_url = result["items"][0]["link"]
-            logger.info(f"SUCCESS [Search]: Found URL for query '{search_query}'")
+            top_urls = [item["link"] for item in result["items"]]
+            logger.info(
+                f"SUCCESS [Search]: Found {len(top_urls)} URLs for query '{search_query}'"
+            )
         else:
             logger.warning(f"NO results found for query '{search_query}'")
             return search_query, []
@@ -62,60 +69,64 @@ async def find_images_for_trend_async(
         logger.error(f"ERROR [Search]: {e}")
         return search_query, []
 
-    # --- PHASE B: Scrape with Async Playwright ---
-    try:
-        async with async_playwright() as p:
-            browser = await p.chromium.launch()
-            page = await browser.new_page()
-            await page.route(
-                re.compile(r"(\.css)|(\.woff)|(\.woff2)"), lambda route: route.abort()
-            )
-            await page.route(
-                re.compile(r"(\.png)|(\.jpg)|(\.jpeg)|(\.webp)|(\.avif)|(\.gif)"),
-                lambda route: route.abort(),
-            )
-            await page.goto(
-                top_result_url, wait_until="domcontentloaded", timeout=60000
-            )
-            html_content = await page.content()
-            await browser.close()
+    # --- PHASE B: Scrape ALL URLs and combine image sources ---
+    all_image_sources: list[str] = []
+    for url in top_urls:
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch()
+                page = await browser.new_page()
+                await page.route(
+                    re.compile(r"(\.css)|(\.woff)|(\.woff2)"),
+                    lambda route: route.abort(),
+                )
+                await page.route(
+                    re.compile(r"(\.png)|(\.jpg)|(\.jpeg)|(\.webp)|(\.avif)|(\.gif)"),
+                    lambda route: route.abort(),
+                )
+                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                html_content = await page.content()
+                await browser.close()
 
-        soup = BeautifulSoup(html_content, "html.parser")
-        image_sources: list[str] = []
-        for img_tag in soup.find_all("img"):
-            if isinstance(img_tag, Tag):
-                src = img_tag.get("src") or img_tag.get("data-src")
-                if isinstance(src, str) and src.startswith("http"):
-                    image_sources.append(src)
-        all_image_info_text = " ".join(image_sources)
-        logger.info(
-            f"SUCCESS [Scrape]: Found {len(image_sources)} sources from {top_result_url}."
-        )
-    except Exception as e:
-        logger.error(f"ERROR [Scrape]: {e}")
-        return search_query, []
+            soup = BeautifulSoup(html_content, "html.parser")
+            for img_tag in soup.find_all("img"):
+                if isinstance(img_tag, Tag):
+                    src = img_tag.get("src") or img_tag.get("data-src")
+                    if isinstance(src, str) and src.startswith("http"):
+                        all_image_sources.append(src)
+            logger.info(
+                f"SUCCESS [Scrape]: Found {len(all_image_sources)} total sources after scraping {url}."
+            )
+        except Exception as e:
+            logger.error(f"ERROR [Scrape]: Failed to scrape {url}. Error: {e}")
+            continue
 
-    # --- PHASE C: Use Gemini (Run Synchronously in a Separate Thread) ---
-    if not all_image_info_text:
+    # --- PHASE C: Use Gemini to Curate from the combined list ---
+    if not all_image_sources:
         return search_query, []
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
-        prompt = f"""You are an AI Art Director. From the following list of URLs, choose the top 3 that best match the style: '{image_style_guide}' for the trend '{trend_keyword}'. Rules: No ads, high-quality, direct image links only. Output MUST be a valid JSON array of strings."""
+
+        prompt = f"""You are an AI Art Director. From the following list of URLs, choose the top {num_images_to_select} that best match the style: '{image_style_guide}' for the trend '{trend_keyword}'. Rules: No ads, high-quality, direct image links only. Output MUST be a valid JSON array of strings."""
+
+        all_image_info_text = " ".join(all_image_sources)
 
         response = await asyncio.to_thread(
             client.models.generate_content,
             model="gemini-2.5-flash",
-            contents=[prompt, all_image_info_text],
+            contents=[prompt, all_image_info_text[:20000]],
         )
 
-        # --- FIX #3: Check for None before using the response text ---
-        # This 'if' block acts as a type guard for response.text.
+        # --- THIS IS THE FIX ---
+        # 1. Get the response text into a variable.
         output_text = response.text
+
+        # 2. Check if it's None or empty before proceeding. This is the type guard.
         if not output_text:
             logger.warning("Gemini response was empty.")
             return search_query, []
 
-        # Inside this block, the analyzer knows output_text is a string.
+        # 3. Now it's safe to use output_text, as we know it's a string.
         json_str = _extract_json_from_string(output_text)
         if json_str:
             selected_images = json.loads(json_str)
@@ -124,6 +135,7 @@ async def find_images_for_trend_async(
         else:
             logger.warning("NO valid JSON array found in Gemini response.")
             return search_query, []
+
     except Exception as e:
         logger.error(f"ERROR [Gemini]: {e}")
         return search_query, []
