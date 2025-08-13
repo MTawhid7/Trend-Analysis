@@ -1,13 +1,16 @@
 import os
 import json
-import re  # Import the regular expressions library
+import re
+import asyncio
 from bs4 import BeautifulSoup, Tag
 from .logger import logger
 
-from playwright.sync_api import sync_playwright
+from playwright.async_api import async_playwright
 
 from googleapiclient.discovery import build
+
 from google import genai
+from google.genai import types
 from .config import GEMINI_API_KEY
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
@@ -15,7 +18,6 @@ SEARCH_ENGINE_ID = os.getenv("SEARCH_ENGINE_ID")
 
 
 def _extract_json_from_string(text: str) -> str | None:
-    # This helper function remains the same
     start_index = text.find("[")
     end_index = text.rfind("]")
     if start_index != -1 and end_index != -1 and end_index > start_index:
@@ -23,117 +25,105 @@ def _extract_json_from_string(text: str) -> str | None:
     return None
 
 
-def find_images_for_trend(
-    trend_keyword: str, search_query: str, image_style_guide: str
-) -> list[str]:
-    logger.info(
-        f"Using search query: '{search_query}' to find images for '{trend_keyword}'"
-    )
+def _sync_google_search(query: str, cx: str, key: str):
+    service = build("customsearch", "v1", developerKey=key)
+    return service.cse().list(q=query, cx=cx, num=1).execute()
 
-    # --- PHASE A: Google Search (No changes needed) ---
+
+async def find_images_for_trend_async(
+    trend_keyword: str, search_query: str, image_style_guide: str
+) -> tuple[str, list[str]]:
+    logger.info(f"STARTING async task for query: '{search_query}'")
+
+    # --- PHASE A: Google Search (Run Synchronously in a Separate Thread) ---
     try:
+        # --- FIX #1 & #2: Check for None before using credentials ---
+        # This 'if' block acts as a type guard. After this point, the static
+        # analyzer knows that GOOGLE_API_KEY and SEARCH_ENGINE_ID must be strings.
+        if not GOOGLE_API_KEY or not SEARCH_ENGINE_ID:
+            logger.error("Google API Key or Search Engine ID is not set in .env file.")
+            return search_query, []
+
         enhanced_query = (
             f"{search_query} -site:amazon.com -site:pinterest.com -site:aliexpress.com"
         )
-        logger.info(f"Enhanced search query: '{enhanced_query}'")
-        service = build("customsearch", "v1", developerKey=GOOGLE_API_KEY)
-        result = (
-            service.cse().list(q=enhanced_query, cx=SEARCH_ENGINE_ID, num=1).execute()
+
+        result = await asyncio.to_thread(
+            _sync_google_search, enhanced_query, SEARCH_ENGINE_ID, GOOGLE_API_KEY
         )
+
         if "items" in result and result["items"]:
             top_result_url = result["items"][0]["link"]
-            logger.info(f"Top search result found: {top_result_url}")
+            logger.info(f"SUCCESS [Search]: Found URL for query '{search_query}'")
         else:
-            logger.warning(
-                f"Google Search returned no results for query: '{enhanced_query}'"
-            )
-            return []
+            logger.warning(f"NO results found for query '{search_query}'")
+            return search_query, []
     except Exception as e:
-        logger.error(f"Failed to execute Google search. Error: {e}")
-        return []
+        logger.error(f"ERROR [Search]: {e}")
+        return search_query, []
 
-    # --- PHASE B: Optimized Scraping with Playwright ---
-    logger.info(f"Navigating to {top_result_url} with Playwright...")
+    # --- PHASE B: Scrape with Async Playwright ---
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch()
-            page = browser.new_page()
-
-            # --- THIS IS THE UPGRADE ---
-            # Block unnecessary resources to dramatically speed up page loading.
-            # We only need the HTML to find the image tags.
-            page.route(
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page()
+            await page.route(
                 re.compile(r"(\.css)|(\.woff)|(\.woff2)"), lambda route: route.abort()
             )
-            page.route(
+            await page.route(
                 re.compile(r"(\.png)|(\.jpg)|(\.jpeg)|(\.webp)|(\.avif)|(\.gif)"),
                 lambda route: route.abort(),
             )
-
-            # Use a more lenient wait condition and a longer timeout as a final safety net.
-            page.goto(top_result_url, wait_until="domcontentloaded", timeout=60000)
-
-            html_content = page.content()
-            browser.close()
+            await page.goto(
+                top_result_url, wait_until="domcontentloaded", timeout=60000
+            )
+            html_content = await page.content()
+            await browser.close()
 
         soup = BeautifulSoup(html_content, "html.parser")
         image_sources: list[str] = []
         for img_tag in soup.find_all("img"):
             if isinstance(img_tag, Tag):
-                # Check multiple attributes where image URLs might be stored
                 src = img_tag.get("src") or img_tag.get("data-src")
                 if isinstance(src, str) and src.startswith("http"):
                     image_sources.append(src)
-
         all_image_info_text = " ".join(image_sources)
-        logger.info(f"Found {len(image_sources)} potential image sources on the page.")
-
-    except Exception as e:
-        logger.error(
-            f"Failed to scrape content with Playwright from URL {top_result_url}. Error: {e}"
+        logger.info(
+            f"SUCCESS [Scrape]: Found {len(image_sources)} sources from {top_result_url}."
         )
-        return []
+    except Exception as e:
+        logger.error(f"ERROR [Scrape]: {e}")
+        return search_query, []
 
-    # --- PHASE C: Gemini Analysis (No changes needed) ---
+    # --- PHASE C: Use Gemini (Run Synchronously in a Separate Thread) ---
     if not all_image_info_text:
-        logger.warning("No image sources found on the page to analyze.")
-        return []
+        return search_query, []
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
-        analysis_prompt = f"""
-        You are a Chief Art Director for a major fashion magazine. Your task is to curate a selection of images
-        from the provided list of URLs that visually represent the fashion trend: "{trend_keyword}".
-        You must be extremely selective. The final images must have high artistic merit and align with the
-        requested style: "{image_style_guide}".
-        CRITICAL RULES: Avoid e-commerce (product shots on white backgrounds, banners, ads). Select for Quality.
-        Output MUST be a single, valid JSON array of strings.
-        """
-        response = client.models.generate_content(
-            model="gemini-2.5-flash", contents=[analysis_prompt, all_image_info_text]
+        prompt = f"""You are an AI Art Director. From the following list of URLs, choose the top 3 that best match the style: '{image_style_guide}' for the trend '{trend_keyword}'. Rules: No ads, high-quality, direct image links only. Output MUST be a valid JSON array of strings."""
+
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model="gemini-2.5-flash",
+            contents=[prompt, all_image_info_text],
         )
-        output_text = response.text or ""
-        if not output_text.strip():
-            logger.warning("AI analysis returned no text output.")
-            return []
-        json_string = _extract_json_from_string(output_text)
-        if not json_string:
-            logger.error(
-                f"Could not find a JSON array in the model's output. Raw: {output_text[:200]}..."
-            )
-            return []
-        try:
-            final_image_urls = json.loads(json_string)
-            if isinstance(final_image_urls, list):
-                logger.info(
-                    f"AI successfully curated {len(final_image_urls)} high-quality image URLs."
-                )
-                return final_image_urls
-        except json.JSONDecodeError:
-            logger.error(
-                f"Failed to parse the curated JSON string. Extracted: {json_string[:200]}..."
-            )
-            return []
-        return []
+
+        # --- FIX #3: Check for None before using the response text ---
+        # This 'if' block acts as a type guard for response.text.
+        output_text = response.text
+        if not output_text:
+            logger.warning("Gemini response was empty.")
+            return search_query, []
+
+        # Inside this block, the analyzer knows output_text is a string.
+        json_str = _extract_json_from_string(output_text)
+        if json_str:
+            selected_images = json.loads(json_str)
+            logger.info(f"SUCCESS [Gemini]: Selected {len(selected_images)} images.")
+            return search_query, selected_images
+        else:
+            logger.warning("NO valid JSON array found in Gemini response.")
+            return search_query, []
     except Exception as e:
-        logger.exception("An error occurred during Gemini analysis.")
-        return []
+        logger.error(f"ERROR [Gemini]: {e}")
+        return search_query, []
