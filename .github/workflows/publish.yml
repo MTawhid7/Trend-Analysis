@@ -38,9 +38,9 @@ jobs:
       - name: Publish package to GitHub Packages
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          # CRITICAL: We must explicitly provide the token as the password.
-          # This forces the action to use token authentication and bypasses
-          # the unsupported "Trusted Publishing" feature for GitHub Packages.
+          # For token-based authentication, you must provide both the user and the password.
+          # For GitHub Packages, the user is always the special '__token__' keyword.
+          user: __token__
           password: ${{ secrets.GITHUB_TOKEN }}
           repository-url: https://pypi.pkg.github.com/MTawhid7
       # --- END: DEFINITIVE AUTHENTICATION FIX ---
