@@ -1,0 +1,43 @@
+# .github/workflows/publish.yml
+
+name: Publish Python Package to GitHub Packages
+
+# This workflow is triggered whenever a new tag is pushed that starts with 'v'
+# (e.g., v1.0.0, v1.0.1, etc.)
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    name: Build and publish Python package
+    runs-on: ubuntu-latest
+    permissions:
+      # This is the crucial permission that allows the workflow to write to GitHub Packages.
+      packages: write
+      contents: read
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install build
+
+      - name: Build the package
+        run: python -m build
+
+      - name: Publish package to GitHub Packages
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # This uses the secure, temporary GITHUB_TOKEN for authentication.
+          password: ${{ secrets.GITHUB_TOKEN }}
+          repository_url: https://pypi.pkg.github.com/MTawhid7
