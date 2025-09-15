@@ -13,7 +13,7 @@ jobs:
     name: Build and publish Python package
     runs-on: ubuntu-latest
     permissions:
-      # This is the crucial permission that allows the workflow to write to GitHub Packages.
+      # This permission is still required to give the GITHUB_TOKEN the power to write packages.
       packages: write
       contents: read
 
@@ -34,12 +34,13 @@ jobs:
       - name: Build the package
         run: python -m build
 
-      # --- START: DEFINITIVE PUBLISHING FIX ---
+      # --- START: DEFINITIVE AUTHENTICATION FIX ---
       - name: Publish package to GitHub Packages
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          # The password is NOT needed. The GITHUB_TOKEN is used automatically
-          # because of the 'permissions' block at the top of the job.
-          # The repository URL is now specified with a hyphen.
+          # CRITICAL: We must explicitly provide the token as the password.
+          # This forces the action to use token authentication and bypasses
+          # the unsupported "Trusted Publishing" feature for GitHub Packages.
+          password: ${{ secrets.GITHUB_TOKEN }}
           repository-url: https://pypi.pkg.github.com/MTawhid7
-      # --- END: DEFINITIVE PUBLISHING FIX ---
+      # --- END: DEFINITIVE AUTHENTICATION FIX ---
