@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "creative-catalyst-client"
-version = "1.0.4"
+version = "1.0.5"
 authors = [
   { name="Md. Tawhidul Islam", email="mtawhidulislam7@gmail.com" },
 ]
