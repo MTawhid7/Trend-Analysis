@@ -35,18 +35,23 @@ jobs:
         run: python -m build
 
       # --- START: DEFINITIVE PUBLISHING FIX ---
-      - name: Publish package to GitHub Packages
-        # The GITHUB_TOKEN is automatically available to the workflow because of the
-        # 'permissions' block at the top of the job. We pass it as an environment variable.
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Configure .pypirc for GitHub Packages
+        # This step creates a .pypirc file on the fly for twine to use.
+        # This is the most reliable way to configure authentication in a CI/CD environment.
         run: |
-          # Use twine to upload directly. This is more robust for GitHub Packages.
-          # The username is always "__token__".
-          # The repository URL is constructed dynamically for portability.
-          twine upload \
-            --repository-url "https://pypi.pkg.github.com/${{ github.repository_owner }}" \
-            --username "__token__" \
-            --password "${GITHUB_TOKEN}" \
-            dist/*
+          cat > ~/.pypirc <<EOF
+          [distutils]
+          index-servers =
+              github
+
+          [github]
+          repository: https://pypi.pkg.github.com/${{ github.repository_owner }}
+          username: __token__
+          password: ${{ secrets.GITHUB_TOKEN }}
+          EOF
+
+      - name: Publish package to GitHub Packages
+        # We now call twine directly, just like on our local machine.
+        # It will use the .pypirc file we just created.
+        run: twine upload --repository github dist/*
       # --- END: DEFINITIVE PUBLISHING FIX ---
