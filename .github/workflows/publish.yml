@@ -2,8 +2,7 @@
 
 name: Publish Python Package to GitHub Packages
 
-# This workflow is triggered whenever a new tag is pushed that starts with 'v'
-# (e.g., v1.0.0, v1.0.1, etc.)
+# This workflow is triggered whenever a new tag is pushed that starts with 'v'.
 on:
   push:
     tags:
@@ -35,9 +34,12 @@ jobs:
       - name: Build the package
         run: python -m build
 
+      # --- START: DEFINITIVE PUBLISHING FIX ---
       - name: Publish package to GitHub Packages
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          # This uses the secure, temporary GITHUB_TOKEN for authentication.
-          password: ${{ secrets.GITHUB_TOKEN }}
-          repository_url: https://pypi.pkg.github.com/MTawhid7
+          # The password is NOT needed. The GITHUB_TOKEN is used automatically
+          # because of the 'permissions' block at the top of the job.
+          # The repository URL is now specified with a hyphen.
+          repository-url: https://pypi.pkg.github.com/MTawhid7
+      # --- END: DEFINITIVE PUBLISHING FIX ---
