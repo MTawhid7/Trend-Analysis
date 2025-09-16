@@ -32,6 +32,3 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          # must be the API token created on pypi.org (starts with "pypi-")
-          password: ${{ secrets.PYPI_API_TOKEN }}
