@@ -10,11 +10,12 @@ jobs:
     name: Build and publish Python package
     runs-on: ubuntu-latest
     permissions:
+      id-token: write
       packages: write
       contents: read
 
     steps:
-      - name: Check out
+      - name: Check out the repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -30,5 +31,5 @@ jobs:
       - name: Build package
         run: python -m build
 
-      - name: Publish to PyPI
+      - name: Publish package to PyPI using Trusted Publishing
         uses: pypa/gh-action-pypi-publish@release/v1
