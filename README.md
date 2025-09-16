@@ -71,7 +71,7 @@ If your project requires installing from the private GitHub Packages registry, y
 
 ### Configuration
 
-The client is configured to find the server using a single environment variable. Before running your application, ensure the following variable is set:
+Ensure the following environment variable is set in the environment where you are running your application:
 
 ```
 CREATIVE_CATALYST_API_URL="http://<ip_address_of_catalyst_server>:9500"
@@ -83,35 +83,44 @@ The client will automatically read this value.
 
 The following is a complete example of how to submit a job and receive the final report.
 
+The `get_creative_report_stream` method is a Python generator. You should iterate over it in a `for` loop to receive real-time status updates.
+
+
 ```python
-import os
 from api_client.client import CreativeCatalystClient
 from api_client.exceptions import APIClientError
 
-# Ensure the environment variable is set for the script to use.
-# In a real application, this would be managed by your deployment environment.
-os.environ["CREATIVE_CATALYST_API_URL"] = "http://127.0.0.1:9500"
-
-# 1. Initialize the client. It automatically finds the URL from the environment.
 client = CreativeCatalystClient()
-
-# 2. Define your creative brief.
-creative_brief = """
-A collection of luxury silk scarves inspired by the art of Japanese kintsugi and the nebulae photographed by the James Webb Space Telescope.
-"""
+creative_brief = "A new creative brief..."
+final_report = None
 
 try:
-    # 3. Submit the job and get the final report.
-    # The client will print real-time progress updates to the console.
-    final_report = client.get_creative_report(creative_brief)
+    # The new method is now iterable in a for loop.
+    for update in client.get_creative_report_stream(creative_brief):
 
-    print("\n--- ✅ Final Report Received ---")
-    if final_report.get("final_report"):
-        print(f"Theme: {final_report['final_report'].get('overarching_theme')}")
+        event_type = update.get("event")
+
+        if event_type == "job_submitted":
+            print(f"Job successfully submitted with ID: {update.get('job_id')}")
+
+        elif event_type == "progress":
+            # This is a real-time progress update.
+            status_message = update.get("status")
+            print(f"Server progress: {status_message}")
+
+        elif event_type == "complete":
+            # This is the final, successful result.
+            final_report = update.get("result")
+            print("Successfully received the final report.")
+            break # Exit the loop
 
 except APIClientError as e:
-    print(f"\n--- ❌ An Error Occurred ---")
-    print(f"Error: {e}")
+    print(f"An error occurred: {e}")
+
+# Now you can use the final report.
+if final_report:
+    print("\n--- Final Report Theme ---")
+    print(final_report.get('final_report', {}).get('overarching_theme'))
 ```
 
 ---
