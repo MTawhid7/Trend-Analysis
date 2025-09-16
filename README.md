@@ -44,7 +44,7 @@ It is highly recommended to pin the package to a specific version in your projec
 
 ```
 # In your requirements.txt
-creative-catalyst-client==1.1.1
+creative-catalyst-client==1.1.2
 ```
 
 <details>
