@@ -3,7 +3,6 @@
 """Custom exceptions for the Creative Catalyst API client."""
 
 
-# --- START: THE DEFINITIVE FIX ---
 # The base exception MUST inherit from Python's built-in Exception class.
 class APIClientError(Exception):
     """Base exception for all client-related errors."""
@@ -11,7 +10,6 @@ class APIClientError(Exception):
     pass
 
 
-# --- END: THE DEFINITIVE FIX ---
 
 
 class APIConnectionError(APIClientError):
