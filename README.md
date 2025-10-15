@@ -29,7 +29,7 @@ A robust Python client for interacting with the Creative Catalyst Engine API. Th
 -   **Simple Interface:** A clean, intuitive client for submitting creative briefs.
 -   **Real-Time & Efficient:** Uses Server-Sent Events (SSE) to get job status updates the moment they happen.
 -   **Conceptual Variation:** Request a completely new creative direction (research, text, and images) from a single prompt using a `variation_seed`.
--   **Fast Visual Variation:** Regenerate *only the images* for an existing report in seconds using a new `seed` and optional `temperature`.
+-   **Fast Visual Variation:** Regenerate *only the images* for an existing report in seconds using a progressive `temperature` to explore new creative styles.
 -   **Robust Error Handling:** Includes a set of custom exceptions to handle API connection issues, job submission failures, and failed jobs gracefully.
 
 ---
@@ -46,7 +46,7 @@ It is highly recommended to pin the package to a specific version in your projec
 
 ```
 # In your requirements.txt
-creative-catalyst-client==1.1.8
+creative-catalyst-client==1.1.9
 ```
 
 ---
@@ -68,22 +68,22 @@ The client will automatically read this value.
 The client supports a powerful, two-level variation system to give you full creative control.
 
 1.  **Conceptual Variation (`variation_seed`)**
-    Use this when you want a **completely new creative idea**. By changing the `variation_seed` in the `get_creative_report_stream` method, you are telling the engine to re-run the entire creative pipeline. This will result in new research, new descriptive text, new garment details, and new images. This is a "deep" variation.
+    Use this when you want a **completely new creative idea**. By changing the `variation_seed` in the `get_creative_report_stream` method, you are telling the engine to re-run the entire creative pipeline. This will result in new research, new descriptive text, and new images. This is a "deep" variation.
 
-2.  **Visual Variation (`regenerate_images_stream`)**
-    Use this when you like the creative concept but want to see a **different set of images**. This is a "fast" variation that skips the entire research and synthesis pipeline. It takes the prompts from a previous job and re-runs only the image generation step, delivering new visuals in seconds.
+2.  **Visual Variation (`temperature`)**
+    Use this when you like the creative concept but want to see a **more experimental or creative set of images**. This "fast" variation skips the main pipeline and re-runs only the image generation step with a higher `temperature`. Higher values increase the model's creative randomness.
 
-| Feature           | Conceptual Variation         | Visual Variation                                 |
-| :---------------- | :--------------------------- | :----------------------------------------------- |
-| **User Intent**   | "Show me a new idea."        | "Show me a new picture of this idea."            |
-| **Client Method** | `get_creative_report_stream` | `regenerate_images_stream`                       |
-| **Key Parameter** | `variation_seed` (integer)   | `seed` (integer), `temperature` (optional float) |
-| **Speed**         | Slow (~1-3 minutes)          | **Very Fast (~10-20 seconds)**                   |
-| **Cost**          | High (Full Pipeline)         | **Low (Image Generation Only)**                  |
+| Feature           | Conceptual Variation         | Visual Variation                                |
+| :---------------- | :--------------------------- | :---------------------------------------------- |
+| **User Intent**   | "Show me a new idea."        | "Show me a more creative picture of this idea." |
+| **Client Method** | `get_creative_report_stream` | `regenerate_images_stream`                      |
+| **Key Parameter** | `variation_seed` (integer)   | `temperature` (float)                           |
+| **Speed**         | Slow (~1-3 minutes)          | **Very Fast (~10-20 seconds)**                  |
+| **Cost**          | High (Full Pipeline)         | **Low (Image Generation Only)**                 |
 
 ### Full Workflow Example
 
-The following example demonstrates the complete three-stage workflow.
+The following example demonstrates a typical workflow: generating a report, then requesting a more creative visual variation.
 
 ```python
 from creative_catalyst_client import CreativeCatalystClient, APIClientError
@@ -92,48 +92,43 @@ from creative_catalyst_client import CreativeCatalystClient, APIClientError
 client = CreativeCatalystClient()
 creative_brief = "A men's velvet tailcoat for a Venetian masquerade ball set in the Baroque era."
 original_job_id = None
+final_report = None
+
+def process_stream(stream):
+    """A helper to process events from a stream and return the final job_id and result."""
+    job_id = None
+    result = None
+    for update in stream:
+        event = update.get("event")
+        if event == "job_submitted":
+            job_id = update.get("job_id")
+            print(f"✅ Job submitted with ID: {job_id}")
+        elif event == "progress":
+            print(f"   Progress: {update.get('status')}")
+        elif event == "complete":
+            print("\n--- ✅ Final Report Received ---\n")
+            result = update.get("result")
+            break
+    return job_id, result
 
 try:
     # --- 2. PART 1: Get the default, canonical report ---
-    print("--- 🚀 PART 1: Requesting Canonical Report (variation_seed=0) ---")
-    stream = client.get_creative_report_stream(creative_brief, variation_seed=0)
-    for update in stream:
-        if update.get("event") == "job_submitted":
-            original_job_id = update.get("job_id")
-            print(f"✅ Canonical job submitted with ID: {original_job_id}")
-        elif update.get("event") == "progress":
-            print(f"   Progress: {update.get('status')}")
-        elif update.get("event") == "complete":
-            print("\n--- ✅ Canonical Report Received ---\n")
-            break
+    print("--- 🚀 PART 1: Requesting Canonical Report (default temperature) ---")
+    initial_stream = client.get_creative_report_stream(creative_brief, variation_seed=0)
+    original_job_id, final_report = process_stream(initial_stream)
 
-    # --- 3. PART 2: Get a completely new creative concept ---
-    if input("Press Enter to request a new CONCEPTUAL variation (slow)..."):
-        print("\n--- 🚀 PART 2: Requesting Conceptual Variation (variation_seed=1) ---")
-        concept_stream = client.get_creative_report_stream(creative_brief, variation_seed=1)
-        for update in concept_stream:
-            if update.get("event") == "progress":
-                print(f"   Progress: {update.get('status')}")
-            elif update.get("event") == "complete":
-                print("\n--- ✅ New Conceptual Report Received ---\n")
-                break
-
-    # --- 4. PART 3: Get a fast visual variation of the ORIGINAL report ---
-    if original_job_id and input("Press Enter to request a new VISUAL variation (fast)..."):
-        print(f"\n--- 🚀 PART 3: Requesting Visual Variation for Job '{original_job_id}' ---")
+    # --- 3. PART 2: Get a fast visual variation of the ORIGINAL report ---
+    if original_job_id:
+        print(f"\n--- 🚀 PART 2: Requesting a more creative Visual Variation for Job '{original_job_id}' ---")
         visual_stream = client.regenerate_images_stream(
             original_job_id=original_job_id,
-            seed=1,
-            temperature=1.2  # Optional: Make it more creative
+            temperature=1.5  # Request a more experimental image
         )
-        for update in visual_stream:
-            if update.get("event") == "progress":
-                print(f"   Regeneration Progress: {update.get('status')}")
-            elif update.get("event") == "complete":
-                print("\n--- ✅ New Visual Report Received ---")
-                # You can now process the result which contains new image URLs
-                final_report = update.get("result")
-                break
+        _, regenerated_report = process_stream(visual_stream)
+        if regenerated_report:
+            print("Received new report with updated image URLs.")
+            # You can now process the new report
+            final_report = regenerated_report
 
 except APIClientError as e:
     print(f"\n--- ❌ An error occurred ---")
@@ -162,7 +157,7 @@ The project uses `pip-tools` for dependency management.
 
 1.  **Create and activate a virtual environment:**
     ```bash
-    python3 -m venv venv
+    python3 -m venv ven
     source venv/bin/activate
     ```
 2.  **Install all dependencies:**
