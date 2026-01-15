@@ -1,0 +1,22 @@
+# requirements.txt
+
+# Google Generative AI SDK
+google-genai
+
+# Data validation
+pydantic
+
+# Environment variable loading
+python-dotenv
+
+# Testing framework
+pytest
+
+# Web scraping (Parser)
+beautifulsoup4
+
+# Advanced Web Scraping (Browser Automation)
+playwright
+
+# Official Google API Client
+google-api-python-client
