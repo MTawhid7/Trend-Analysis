@@ -63,7 +63,7 @@ fastapi==0.116.1
     # via
     #   -r requirements.in
     #   sentry-sdk
-filelock==3.19.1
+filelock==3.20.3
     # via huggingface-hub
 flatbuffers==25.2.10
     # via onnxruntime
