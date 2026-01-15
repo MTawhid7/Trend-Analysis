@@ -1,0 +1,7 @@
+playwright==1.54
+beautifulsoup4==4.13.4
+requests==2.32.4
+python-dotenv==1.1.1
+tqdm==4.67.1
+google-genai==1.29.0
+google-api-python-client==2.178.0
