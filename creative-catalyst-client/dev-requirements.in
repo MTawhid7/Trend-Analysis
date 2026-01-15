@@ -1,0 +1,5 @@
+-e .
+pip-tools
+pytest
+twine
+build
