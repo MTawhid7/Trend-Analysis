@@ -17,7 +17,9 @@ debugpy==1.8.16
 idna==3.10
     # via requests
 packaging==25.0
-    # via build
+    # via
+    #   build
+    #   wheel
 pip-tools==7.5.0
     # via -r dev-requirements.in
 pyproject-hooks==1.2.0
@@ -30,7 +32,7 @@ requests-mock==1.12.1
     # via -r dev-requirements.in
 urllib3==2.5.0
     # via requests
-wheel==0.45.1
+wheel==0.46.2
     # via pip-tools
 
 # The following packages are considered to be unsafe in a requirements file:
