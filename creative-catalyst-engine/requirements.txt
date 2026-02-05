@@ -186,7 +186,7 @@ posthog==5.4.0
     # via chromadb
 proto-plus==1.26.1
     # via google-api-core
-protobuf==6.32.1
+protobuf==6.33.5
     # via
     #   google-api-core
     #   googleapis-common-protos
